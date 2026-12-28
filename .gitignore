@@ -1,0 +1,8 @@
+bin/
+coverage/
+dist/
+*.out
+*.log
+.env
+state.json
+.DS_Store

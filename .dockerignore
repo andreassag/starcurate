@@ -1,0 +1,11 @@
+.git
+.github
+bin
+coverage
+dist
+.env
+*.out
+*.log
+docs
+README.md
+Makefile

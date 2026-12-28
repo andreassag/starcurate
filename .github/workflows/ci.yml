@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.provider }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [gemini, mistral]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: bash .github/scripts/check-format.sh
+
+      - name: Run go vet
+        run: go vet -tags "${{ matrix.provider }}" ./...
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          args: --build-tags=${{ matrix.provider }} --timeout=5m
+
+      - name: Run tests with coverage gate
+        run: bash .github/scripts/check-coverage.sh "${{ matrix.provider }}"
+
+      - name: Check binary size, isolation, and RAM budget
+        run: bash .github/scripts/check-resources.sh "${{ matrix.provider }}"
+
+  docker:
+    name: Container (${{ matrix.provider }})
+    needs: [verify]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [gemini, mistral]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and smoke-test scratch image under 70 mvCPU / 128 MB
+        run: bash .github/scripts/check-docker-limits.sh "${{ matrix.provider }}" "starcurate:${{ matrix.provider }}"

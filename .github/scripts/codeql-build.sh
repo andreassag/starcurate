@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build both single-provider configurations so CodeQL traces all Go files.
+CGO_ENABLED=0 go build -tags gemini ./...
+CGO_ENABLED=0 go build -tags mistral ./...
