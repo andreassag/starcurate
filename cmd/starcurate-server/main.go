@@ -48,18 +48,16 @@ func main() {
 	}
 
 	provider, err := llm.NewBatchProvider(llm.ProviderConfig{
-		BaseURL:         cfg.LLMBaseURL,
 		APIKey:          cfg.LLMAPIKey,
 		Model:           cfg.LLMModel,
-		MaxPayloadBytes: cfg.LLMMaxPayloadBytes,
-		RPM:             cfg.LLMRPM,
+		MaxPayloadBytes: config.MaxPayloadBytes,
 	})
 	if err != nil {
 		logger.Error("failed initializing LLM batch provider", "err", err)
 		os.Exit(1)
 	}
 
-	gh := github.NewClient(cfg.GitHubAPIURL, cfg.GitHubToken, nil)
+	gh := github.NewClient("", cfg.GitHubToken, nil)
 	runner := pipeline.New(cfg, gh, st, provider, logger)
 	api := httpapi.New(runner, provider.Name(), cfg.TriggerAuthToken, cfg.AllowUnauthenticated, logger)
 

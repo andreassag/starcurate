@@ -36,6 +36,12 @@ func TestLoadFromEnvValid(t *testing.T) {
 	if err := cfg.ValidateServerAuth(); err != nil {
 		t.Fatalf("expected valid server auth: %v", err)
 	}
+	if cfg.LLMConcurrentBatchRequests != DefaultLLMConcurrentBatchRequests {
+		t.Fatalf("expected default concurrent batches %d, got %d", DefaultLLMConcurrentBatchRequests, cfg.LLMConcurrentBatchRequests)
+	}
+	if cfg.LLMBatchEnqueuedTokens != DefaultLLMBatchEnqueuedTokens {
+		t.Fatalf("expected default enqueued tokens %d, got %d", DefaultLLMBatchEnqueuedTokens, cfg.LLMBatchEnqueuedTokens)
+	}
 
 	s := cfg.String()
 	for _, secret := range []string{"ghp_secret_token", "llm_secret_key", "trigger_secret"} {
@@ -101,6 +107,29 @@ func TestValidateErrors(t *testing.T) {
 	}
 	if err := cfg.ValidateServerAuth(); err != nil {
 		t.Fatalf("expected ValidateServerAuth to allow unauthenticated: %v", err)
+	}
+
+	setBaseEnv(t)
+	t.Setenv("LLM_CONCURRENT_BATCH_REQUESTS", "0")
+	if _, err := LoadFromEnv(DefaultStateBackendCLI); err == nil {
+		t.Fatal("expected error for LLM_CONCURRENT_BATCH_REQUESTS=0")
+	}
+
+	setBaseEnv(t)
+	t.Setenv("LLM_BATCH_ENQUEUED_TOKENS", "-1")
+	if _, err := LoadFromEnv(DefaultStateBackendCLI); err == nil {
+		t.Fatal("expected error for LLM_BATCH_ENQUEUED_TOKENS=-1")
+	}
+
+	setBaseEnv(t)
+	t.Setenv("LLM_CONCURRENT_BATCH_REQUESTS", "3")
+	t.Setenv("LLM_BATCH_ENQUEUED_TOKENS", "0")
+	cfg, err = LoadFromEnv(DefaultStateBackendCLI)
+	if err != nil {
+		t.Fatalf("expected unlimited enqueued tokens (0) to be valid: %v", err)
+	}
+	if cfg.LLMConcurrentBatchRequests != 3 || cfg.LLMBatchEnqueuedTokens != 0 {
+		t.Fatalf("unexpected batch limits: concurrent=%d enqueued=%d", cfg.LLMConcurrentBatchRequests, cfg.LLMBatchEnqueuedTokens)
 	}
 }
 

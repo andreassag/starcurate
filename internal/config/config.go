@@ -14,22 +14,23 @@ const (
 	// MaxGitHubLists is GitHub's hard limit on Star Lists per user.
 	MaxGitHubLists = 32
 
-	DefaultGitHubAPIURL      = "https://api.github.com"
-	DefaultFetchConcurrency  = 2
-	DefaultReadmeMaxBytes    = 6144
-	DefaultLLMRPM            = 15
-	DefaultLLMTPM            = 250000
-	DefaultLLMRPD            = 1000
-	DefaultLLMMaxBatchSize   = 50
-	DefaultLLMMaxPayload     = 16 * 1024 * 1024 // 16 MiB, safely under Gemini's 20 MB inline limit
-	DefaultStaleListName     = "Archived / Stale"
-	DefaultStaleAfterDays    = 730
-	DefaultS3Region          = "fr-par"
-	DefaultS3Key             = "starcurate/state.json"
-	DefaultPort              = "8080"
-	DefaultLogLevel          = "info"
-	DefaultStateBackendCLI   = "file"
-	DefaultStateBackendServe = "s3"
+	// Baked-in operational constants.
+	GitHubAPIURL     = "https://api.github.com"
+	FetchConcurrency = 2
+	ReadmeMaxBytes   = 6144
+	MaxBatchSize     = 50
+	MaxPayloadBytes  = 16 * 1024 * 1024 // 16 MiB, safely under Gemini's 20 MB inline limit
+
+	DefaultLLMConcurrentBatchRequests = 5
+	DefaultLLMBatchEnqueuedTokens     = 3000000
+	DefaultStaleListName              = "Archived / Stale"
+	DefaultStaleAfterDays             = 730
+	DefaultS3Region                   = "fr-par"
+	DefaultS3Key                      = "starcurate/state.json"
+	DefaultPort                       = "8080"
+	DefaultLogLevel                   = "info"
+	DefaultStateBackendCLI            = "file"
+	DefaultStateBackendServe          = "s3"
 )
 
 // ListSpec represents a target GitHub Star List and optional inclusion guidance.
@@ -42,20 +43,13 @@ type ListSpec struct {
 type Config struct {
 	// GitHub
 	GitHubToken        string
-	GitHubAPIURL       string
 	GitHubListsPrivate bool
-	FetchConcurrency   int
-	ReadmeMaxBytes     int
 
 	// LLM
-	LLMBaseURL         string
-	LLMAPIKey          string
-	LLMModel           string
-	LLMRPM             int
-	LLMTPM             int
-	LLMRPD             int
-	LLMMaxBatchSize    int
-	LLMMaxPayloadBytes int
+	LLMAPIKey                  string
+	LLMModel                   string
+	LLMConcurrentBatchRequests int
+	LLMBatchEnqueuedTokens     int
 
 	// Classification
 	AllowedLists   []ListSpec
@@ -84,33 +78,26 @@ type Config struct {
 // defaultStateBackend is used when STATE_BACKEND is unset (e.g. "s3" for server, "file" for CLI).
 func LoadFromEnv(defaultStateBackend string) (*Config, error) {
 	cfg := &Config{
-		GitHubToken:          strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),
-		GitHubAPIURL:         envOrDefault("GITHUB_API_URL", DefaultGitHubAPIURL),
-		GitHubListsPrivate:   envBool("GITHUB_LISTS_PRIVATE", false),
-		FetchConcurrency:     envInt("FETCH_CONCURRENCY", DefaultFetchConcurrency),
-		ReadmeMaxBytes:       envInt("README_MAX_BYTES", DefaultReadmeMaxBytes),
-		LLMBaseURL:           strings.TrimSpace(os.Getenv("LLM_BASE_URL")),
-		LLMAPIKey:            strings.TrimSpace(os.Getenv("LLM_API_KEY")),
-		LLMModel:             strings.TrimSpace(os.Getenv("LLM_MODEL")),
-		LLMRPM:               envInt("LLM_RPM", DefaultLLMRPM),
-		LLMTPM:               envInt("LLM_TPM", DefaultLLMTPM),
-		LLMRPD:               envInt("LLM_RPD", DefaultLLMRPD),
-		LLMMaxBatchSize:      envInt("LLM_MAX_BATCH_SIZE", DefaultLLMMaxBatchSize),
-		LLMMaxPayloadBytes:   envInt("LLM_MAX_PAYLOAD_BYTES", DefaultLLMMaxPayload),
-		StaleAfterDays:       envInt("STALE_AFTER_DAYS", DefaultStaleAfterDays),
-		StateBackend:         strings.ToLower(envOrDefault("STATE_BACKEND", defaultStateBackend)),
-		StateFile:            strings.TrimSpace(os.Getenv("STATE_FILE")),
-		S3Endpoint:           strings.TrimSpace(os.Getenv("S3_ENDPOINT")),
-		S3Region:             envOrDefault("S3_REGION", DefaultS3Region),
-		S3Bucket:             strings.TrimSpace(os.Getenv("S3_BUCKET")),
-		S3Key:                envOrDefault("S3_KEY", DefaultS3Key),
-		S3AccessKey:          strings.TrimSpace(os.Getenv("S3_ACCESS_KEY")),
-		S3SecretKey:          strings.TrimSpace(os.Getenv("S3_SECRET_KEY")),
-		S3PathStyle:          envBool("S3_PATH_STYLE", true),
-		Port:                 envOrDefault("PORT", DefaultPort),
-		TriggerAuthToken:     strings.TrimSpace(os.Getenv("TRIGGER_AUTH_TOKEN")),
-		AllowUnauthenticated: envBool("ALLOW_UNAUTHENTICATED", false),
-		LogLevel:             strings.ToLower(envOrDefault("LOG_LEVEL", DefaultLogLevel)),
+		GitHubToken:                strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),
+		GitHubListsPrivate:         envBool("GITHUB_LISTS_PRIVATE", false),
+		LLMAPIKey:                  strings.TrimSpace(os.Getenv("LLM_API_KEY")),
+		LLMModel:                   strings.TrimSpace(os.Getenv("LLM_MODEL")),
+		LLMConcurrentBatchRequests: envInt("LLM_CONCURRENT_BATCH_REQUESTS", DefaultLLMConcurrentBatchRequests),
+		LLMBatchEnqueuedTokens:     envInt("LLM_BATCH_ENQUEUED_TOKENS", DefaultLLMBatchEnqueuedTokens),
+		StaleAfterDays:             envInt("STALE_AFTER_DAYS", DefaultStaleAfterDays),
+		StateBackend:               strings.ToLower(envOrDefault("STATE_BACKEND", defaultStateBackend)),
+		StateFile:                  strings.TrimSpace(os.Getenv("STATE_FILE")),
+		S3Endpoint:                 strings.TrimSpace(os.Getenv("S3_ENDPOINT")),
+		S3Region:                   envOrDefault("S3_REGION", DefaultS3Region),
+		S3Bucket:                   strings.TrimSpace(os.Getenv("S3_BUCKET")),
+		S3Key:                      envOrDefault("S3_KEY", DefaultS3Key),
+		S3AccessKey:                strings.TrimSpace(os.Getenv("S3_ACCESS_KEY")),
+		S3SecretKey:                strings.TrimSpace(os.Getenv("S3_SECRET_KEY")),
+		S3PathStyle:                envBool("S3_PATH_STYLE", true),
+		Port:                       envOrDefault("PORT", DefaultPort),
+		TriggerAuthToken:           strings.TrimSpace(os.Getenv("TRIGGER_AUTH_TOKEN")),
+		AllowUnauthenticated:       envBool("ALLOW_UNAUTHENTICATED", false),
+		LogLevel:                   strings.ToLower(envOrDefault("LOG_LEVEL", DefaultLogLevel)),
 	}
 
 	if v, ok := os.LookupEnv("STALE_LIST_NAME"); ok {
@@ -141,26 +128,11 @@ func (c *Config) Validate() error {
 	if c.LLMAPIKey == "" {
 		errs = append(errs, "LLM_API_KEY is required")
 	}
-	if c.FetchConcurrency < 1 || c.FetchConcurrency > 8 {
-		errs = append(errs, fmt.Sprintf("FETCH_CONCURRENCY must be between 1 and 8 (got %d)", c.FetchConcurrency))
+	if c.LLMConcurrentBatchRequests < 1 {
+		errs = append(errs, "LLM_CONCURRENT_BATCH_REQUESTS must be >= 1")
 	}
-	if c.ReadmeMaxBytes < 1024 || c.ReadmeMaxBytes > 32768 {
-		errs = append(errs, fmt.Sprintf("README_MAX_BYTES must be between 1024 and 32768 (got %d)", c.ReadmeMaxBytes))
-	}
-	if c.LLMRPM < 0 {
-		errs = append(errs, "LLM_RPM must be >= 0")
-	}
-	if c.LLMTPM < 0 {
-		errs = append(errs, "LLM_TPM must be >= 0")
-	}
-	if c.LLMRPD < 0 {
-		errs = append(errs, "LLM_RPD must be >= 0")
-	}
-	if c.LLMMaxBatchSize < 1 {
-		errs = append(errs, "LLM_MAX_BATCH_SIZE must be >= 1")
-	}
-	if c.LLMMaxPayloadBytes < 4096 {
-		errs = append(errs, "LLM_MAX_PAYLOAD_BYTES must be >= 4096")
+	if c.LLMBatchEnqueuedTokens < 0 {
+		errs = append(errs, "LLM_BATCH_ENQUEUED_TOKENS must be >= 0")
 	}
 	if c.StaleAfterDays <= 0 {
 		errs = append(errs, "STALE_AFTER_DAYS must be > 0")
@@ -230,18 +202,12 @@ func (c *Config) ManagedLists() []ListSpec {
 // String implements fmt.Stringer with all secrets redacted.
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"Config{GitHubAPIURL:%q, GitHubToken:%s, FetchConcurrency:%d, ReadmeMaxBytes:%d, LLMBaseURL:%q, LLMAPIKey:%s, LLMModel:%q, RPM:%d, TPM:%d, RPD:%d, MaxBatch:%d, AllowedLists:%d, StaleList:%q, StaleDays:%d, StateBackend:%q, S3Bucket:%q, S3Key:%q, S3SecretKey:%s, TriggerAuth:%s, AllowUnauth:%v, Port:%q}",
-		c.GitHubAPIURL,
+		"Config{GitHubToken:%s, LLMAPIKey:%s, LLMModel:%q, ConcurrentBatches:%d, EnqueuedTokens:%d, AllowedLists:%d, StaleList:%q, StaleDays:%d, StateBackend:%q, S3Bucket:%q, S3Key:%q, S3SecretKey:%s, TriggerAuth:%s, AllowUnauth:%v, Port:%q}",
 		redact(c.GitHubToken),
-		c.FetchConcurrency,
-		c.ReadmeMaxBytes,
-		c.LLMBaseURL,
 		redact(c.LLMAPIKey),
 		c.LLMModel,
-		c.LLMRPM,
-		c.LLMTPM,
-		c.LLMRPD,
-		c.LLMMaxBatchSize,
+		c.LLMConcurrentBatchRequests,
+		c.LLMBatchEnqueuedTokens,
 		len(c.AllowedLists),
 		c.StaleListName,
 		c.StaleAfterDays,
@@ -258,17 +224,11 @@ func (c *Config) String() string {
 // LogValue implements slog.LogValuer with all secrets redacted.
 func (c *Config) LogValue() slog.Value {
 	return slog.GroupValue(
-		slog.String("github_api_url", c.GitHubAPIURL),
 		slog.String("github_token", redact(c.GitHubToken)),
-		slog.Int("fetch_concurrency", c.FetchConcurrency),
-		slog.Int("readme_max_bytes", c.ReadmeMaxBytes),
-		slog.String("llm_base_url", c.LLMBaseURL),
 		slog.String("llm_api_key", redact(c.LLMAPIKey)),
 		slog.String("llm_model", c.LLMModel),
-		slog.Int("llm_rpm", c.LLMRPM),
-		slog.Int("llm_tpm", c.LLMTPM),
-		slog.Int("llm_rpd", c.LLMRPD),
-		slog.Int("llm_max_batch_size", c.LLMMaxBatchSize),
+		slog.Int("llm_concurrent_batch_requests", c.LLMConcurrentBatchRequests),
+		slog.Int("llm_batch_enqueued_tokens", c.LLMBatchEnqueuedTokens),
 		slog.Int("allowed_lists_count", len(c.AllowedLists)),
 		slog.String("stale_list_name", c.StaleListName),
 		slog.Int("stale_after_days", c.StaleAfterDays),

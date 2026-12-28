@@ -25,7 +25,7 @@ func main() {
 		wait         = flag.Bool("wait", false, "Poll until the batch job finishes")
 		pollInterval = flag.Duration("poll-interval", 30*time.Second, "Polling interval when --wait is enabled")
 		dryRun       = flag.Bool("dry-run", false, "Preview without mutating GitHub Lists or state")
-		limit        = flag.Int("limit", 0, "Maximum repositories to submit in this run (0 = LLM_MAX_BATCH_SIZE)")
+		limit        = flag.Int("limit", 0, "Maximum repositories to submit in this run (0 = up to concurrent batch limit)")
 		reclassify   = flag.Bool("reclassify", false, "Ignore persisted catalog watermark and reclassify all stars")
 		inspectState = flag.Bool("inspect-state", false, "Print summary of persisted state JSON and exit")
 	)
@@ -71,13 +71,14 @@ func main() {
 			}
 		}
 		out := map[string]any{
-			"backend":         cfg.StateBackend,
-			"etag":            etag,
-			"repos_total":     len(state.Repos),
-			"repos_stale":     staleCount,
-			"last_starred_at": state.LastStarredAt,
-			"active_job":      state.ActiveJob,
-			"quota":           state.Quota,
+			"backend":           cfg.StateBackend,
+			"etag":              etag,
+			"repos_total":       len(state.Repos),
+			"repos_stale":       staleCount,
+			"last_starred_at":   state.LastStarredAt,
+			"active_jobs_count": len(state.ActiveJobs),
+			"enqueued_tokens":   state.EnqueuedTokens(),
+			"active_jobs":       state.ActiveJobs,
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -91,17 +92,15 @@ func main() {
 	}
 
 	provider, err := llm.NewBatchProvider(llm.ProviderConfig{
-		BaseURL:         cfg.LLMBaseURL,
 		APIKey:          cfg.LLMAPIKey,
 		Model:           cfg.LLMModel,
-		MaxPayloadBytes: cfg.LLMMaxPayloadBytes,
-		RPM:             cfg.LLMRPM,
+		MaxPayloadBytes: config.MaxPayloadBytes,
 	})
 	if err != nil {
 		fatal(err)
 	}
 
-	gh := github.NewClient(cfg.GitHubAPIURL, cfg.GitHubToken, nil)
+	gh := github.NewClient("", cfg.GitHubToken, nil)
 	runner := pipeline.New(cfg, gh, st, provider, logger)
 
 	if *doSubmit {
@@ -113,9 +112,9 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
-		fmt.Printf("submit status=%s provider=%s model=%s job_id=%s submitted=%d %s\n",
-			sub.Status, sub.Provider, sub.Model, sub.JobID, sub.Submitted, sub.Message)
-		if *dryRun || !*wait {
+		fmt.Printf("submit status=%s provider=%s model=%s batches=%d submitted=%d enqueued_tokens=%d job_ids=%v %s\n",
+			sub.Status, sub.Provider, sub.Model, sub.Batches, sub.Submitted, sub.EnqueuedTokens, sub.JobIDs, sub.Message)
+		if *dryRun || !*wait || sub.Status == "no_new_repos" {
 			return
 		}
 	}
@@ -126,12 +125,12 @@ func main() {
 			if err != nil {
 				fatal(err)
 			}
-			fmt.Printf("collect status=%s job_id=%s applied=%d failed=%d stale=%d %s\n",
-				col.Status, col.JobID, col.Applied, col.Failed, col.Stale, col.Message)
+			fmt.Printf("collect status=%s completed_jobs=%v failed_jobs=%v pending_jobs=%d applied=%d failed=%d stale=%d %s\n",
+				col.Status, col.CompletedJobs, col.FailedJobs, col.PendingJobs, col.Applied, col.Failed, col.Stale, col.Message)
 			if len(col.Entries) > 0 {
 				printTable(col.Entries)
 			}
-			if col.Status != "pending" || !*wait {
+			if col.PendingJobs == 0 || !*wait {
 				break
 			}
 			time.Sleep(*pollInterval)

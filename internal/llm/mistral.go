@@ -28,7 +28,6 @@ type MistralBatch struct {
 	apiKey          string
 	model           string
 	maxPayloadBytes int
-	limiter         *RateLimiter
 	httpClient      *http.Client
 }
 
@@ -58,7 +57,6 @@ func NewBatchProvider(cfg ProviderConfig) (BatchProvider, error) {
 		apiKey:          cfg.APIKey,
 		model:           model,
 		maxPayloadBytes: maxBytes,
-		limiter:         NewRateLimiter(cfg.RPM),
 		httpClient:      hc,
 	}, nil
 }
@@ -73,9 +71,6 @@ func (m *MistralBatch) Submit(ctx context.Context, items []BatchItem) (string, e
 	}
 	if len(items) >= mistralMaxInlineReqs {
 		return "", fmt.Errorf("mistral inline batch supports fewer than %d requests (got %d)", mistralMaxInlineReqs, len(items))
-	}
-	if err := m.limiter.Wait(ctx); err != nil {
-		return "", err
 	}
 
 	type message struct {
@@ -163,9 +158,6 @@ type mistralJob struct {
 }
 
 func (m *MistralBatch) getJob(ctx context.Context, jobID string, inline bool) (mistralJob, error) {
-	if err := m.limiter.Wait(ctx); err != nil {
-		return mistralJob{}, err
-	}
 	endpoint := fmt.Sprintf("%s/v1/batch/jobs/%s", m.baseURL, jobID)
 	if inline {
 		endpoint += "?inline=true"
@@ -265,9 +257,6 @@ func (m *MistralBatch) FetchResults(ctx context.Context, jobID string, _ []strin
 }
 
 func (m *MistralBatch) streamOutputFile(ctx context.Context, fileID string) ([]BatchResult, error) {
-	if err := m.limiter.Wait(ctx); err != nil {
-		return nil, err
-	}
 	endpoint := fmt.Sprintf("%s/v1/files/%s/content", m.baseURL, fileID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

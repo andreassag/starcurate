@@ -26,7 +26,6 @@ type GeminiBatch struct {
 	apiKey          string
 	model           string
 	maxPayloadBytes int
-	limiter         *RateLimiter
 	httpClient      *http.Client
 }
 
@@ -56,7 +55,6 @@ func NewBatchProvider(cfg ProviderConfig) (BatchProvider, error) {
 		apiKey:          cfg.APIKey,
 		model:           model,
 		maxPayloadBytes: maxBytes,
-		limiter:         NewRateLimiter(cfg.RPM),
 		httpClient:      hc,
 	}, nil
 }
@@ -68,9 +66,6 @@ func (g *GeminiBatch) Model() string { return g.model }
 func (g *GeminiBatch) Submit(ctx context.Context, items []BatchItem) (string, error) {
 	if len(items) == 0 {
 		return "", errors.New("cannot submit empty gemini batch")
-	}
-	if err := g.limiter.Wait(ctx); err != nil {
-		return "", err
 	}
 
 	type part struct {
@@ -202,9 +197,6 @@ type geminiInlinedResp struct {
 }
 
 func (g *GeminiBatch) getOperation(ctx context.Context, jobID string) (geminiOperation, error) {
-	if err := g.limiter.Wait(ctx); err != nil {
-		return geminiOperation{}, err
-	}
 	jobPath := strings.TrimPrefix(jobID, "/")
 	if !strings.HasPrefix(jobPath, "batches/") {
 		jobPath = "batches/" + jobPath

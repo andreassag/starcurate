@@ -19,52 +19,61 @@ import (
 )
 
 // TestResourceBudget150Repos verifies memory stays comfortably under the 96 MiB GOMEMLIMIT
-// and 128 MB Scaleway container ceiling across a realistic 150-repository batch cycle.
+// and 128 MB Scaleway container ceiling across a realistic 150-repository wave (3 batches of 50).
 func TestResourceBudget150Repos(t *testing.T) {
 	prevLimit := debug.SetMemoryLimit(96 << 20)
 	defer debug.SetMemoryLimit(prevLimit)
 
 	const nRepos = 150
-	readme := strings.Repeat("x", 6144)
+	readme := strings.Repeat("x", config.ReadmeMaxBytes)
 	repos := make([]github.Repo, nRepos)
-	results := make([]llm.BatchResult, nRepos)
 	for i := range nRepos {
-		name := fmt.Sprintf("org/repo-%03d", i)
 		repos[i] = github.Repo{
 			NodeID:    fmt.Sprintf("R_%03d", i),
-			FullName:  name,
+			FullName:  fmt.Sprintf("org/repo-%03d", i),
 			StarredAt: time.Now().UTC(),
 			PushedAt:  time.Now().UTC(),
 			README:    readme,
 		}
-		results[i] = llm.BatchResult{
-			ID:   name,
-			JSON: `{"lists":["Containers & Infra"],"tags":["containers"],"summary":"Test container tool."}`,
-		}
 	}
 
 	cfg := &config.Config{
-		AllowedLists:       []config.ListSpec{{Name: "Containers & Infra"}},
-		StaleListName:      "Archived / Stale",
-		StaleAfterDays:     730,
-		LLMMaxBatchSize:    nRepos,
-		LLMMaxPayloadBytes: 16 << 20,
-		LLMRPD:             1000,
-		ReadmeMaxBytes:     6144,
-		FetchConcurrency:   2,
+		AllowedLists:               []config.ListSpec{{Name: "Containers & Infra"}},
+		StaleListName:              "Archived / Stale",
+		StaleAfterDays:             730,
+		LLMConcurrentBatchRequests: 5,
+		LLMBatchEnqueuedTokens:     3000000,
 	}
 	st := store.NewFileStore(filepath.Join(t.TempDir(), "state.json"))
 	gh := &fakeGH{repos: repos, updated: make(map[string][]string, nRepos)}
-	prov := &fakeLLM{jobID: "job_res", status: llm.JobStatus{State: llm.JobStateSucceeded, Done: true}, results: results}
+	prov := &fakeLLM{
+		statuses: make(map[string]llm.JobStatus),
+		results:  make(map[string][]llm.BatchResult),
+	}
 
 	p := New(cfg, gh, st, prov, nil)
 	ctx := context.Background()
 
-	if _, err := p.Submit(ctx, SubmitOptions{}); err != nil {
-		t.Fatalf("Submit failed: %v", err)
+	sub, err := p.Submit(ctx, SubmitOptions{})
+	if err != nil || sub.Batches != 3 || sub.Submitted != nRepos {
+		t.Fatalf("Submit failed: %+v err=%v", sub, err)
 	}
+	for i, jobID := range sub.JobIDs {
+		prov.statuses[jobID] = llm.JobStatus{State: llm.JobStateSucceeded, Done: true}
+		start := i * config.MaxBatchSize
+		end := min(start+config.MaxBatchSize, nRepos)
+		batchRes := make([]llm.BatchResult, 0, end-start)
+		for j := start; j < end; j++ {
+			batchRes = append(batchRes, llm.BatchResult{
+				ID:   repos[j].FullName,
+				JSON: `{"lists":["Containers & Infra"],"tags":["containers"],"summary":"Test container tool."}`,
+			})
+		}
+		prov.results[jobID] = batchRes
+	}
+
 	col, err := p.Collect(ctx, CollectOptions{})
-	if err != nil || col.Applied != nRepos {
+	if err != nil || col.Applied != nRepos || len(col.CompletedJobs) != 3 {
 		t.Fatalf("Collect failed: %+v err=%v", col, err)
 	}
 

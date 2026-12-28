@@ -101,15 +101,15 @@ func TestFetchStarredReposAndEnsureLists(t *testing.T) {
 		t.Fatalf("expected REST fallback readme truncated to 1024 bytes, got len=%d", len(repos[1].README))
 	}
 
-	// StopAt test.
-	stopped, err := c.FetchStarredRepos(ctx, FetchOptions{
-		StopAt: map[string]struct{}{"owner/no-readme-gql": {}},
+	// Skip test: skipping the newest repo still returns subsequent stars.
+	skipped, err := c.FetchStarredRepos(ctx, FetchOptions{
+		Skip: map[string]struct{}{"owner/has-readme": {}},
 	})
 	if err != nil {
-		t.Fatalf("StopAt fetch failed: %v", err)
+		t.Fatalf("Skip fetch failed: %v", err)
 	}
-	if len(stopped) != 1 || stopped[0].FullName != "owner/has-readme" {
-		t.Fatalf("unexpected StopAt result: %+v", stopped)
+	if len(skipped) != 1 || skipped[0].FullName != "owner/no-readme-gql" {
+		t.Fatalf("unexpected Skip result: %+v", skipped)
 	}
 
 	ids, err := c.EnsureLists(ctx, []config.ListSpec{

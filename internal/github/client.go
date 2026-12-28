@@ -46,9 +46,8 @@ type UserList struct {
 
 // FetchOptions configures starred repository fetching and bounded README retrieval.
 type FetchOptions struct {
-	StopAt         map[string]struct{}
+	Skip           map[string]struct{}
 	MaxRepos       int
-	IgnoreStopAt   bool
 	ReadmeMaxBytes int
 	Concurrency    int
 }
@@ -64,7 +63,7 @@ type Client struct {
 // NewClient constructs a GitHub API client.
 func NewClient(apiURL, token string, httpClient *http.Client) *Client {
 	if apiURL == "" {
-		apiURL = config.DefaultGitHubAPIURL
+		apiURL = config.GitHubAPIURL
 	}
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 30 * time.Second}
@@ -149,13 +148,13 @@ type starredReposResponse struct {
 }
 
 // FetchStarredRepos retrieves starred repositories ordered newest-first,
-// stopping early when encountering a repo already in opts.StopAt (unless IgnoreStopAt is set).
+// skipping any repository present in opts.Skip.
 func (c *Client) FetchStarredRepos(ctx context.Context, opts FetchOptions) ([]Repo, error) {
 	if opts.ReadmeMaxBytes <= 0 {
-		opts.ReadmeMaxBytes = config.DefaultReadmeMaxBytes
+		opts.ReadmeMaxBytes = config.ReadmeMaxBytes
 	}
 	if opts.Concurrency <= 0 {
-		opts.Concurrency = config.DefaultFetchConcurrency
+		opts.Concurrency = config.FetchConcurrency
 	}
 
 	var repos []Repo
@@ -175,10 +174,9 @@ func (c *Client) FetchStarredRepos(ctx context.Context, opts FetchOptions) ([]Re
 		sr := resp.Viewer.StarredRepositories
 		for _, edge := range sr.Edges {
 			name := edge.Node.NameWithOwner
-			if !opts.IgnoreStopAt && len(opts.StopAt) > 0 {
-				if _, seen := opts.StopAt[name]; seen {
-					stop = true
-					break
+			if len(opts.Skip) > 0 {
+				if _, seen := opts.Skip[name]; seen {
+					continue
 				}
 			}
 			r := Repo{
@@ -267,7 +265,7 @@ func (c *Client) fillMissingREADMEs(ctx context.Context, repos []Repo, maxBytes,
 // FetchREADME downloads raw README content via GitHub REST using a bounded io.LimitReader.
 func (c *Client) FetchREADME(ctx context.Context, fullName string, maxBytes int) (string, error) {
 	if maxBytes <= 0 {
-		maxBytes = config.DefaultReadmeMaxBytes
+		maxBytes = config.ReadmeMaxBytes
 	}
 	owner, repo, ok := strings.Cut(fullName, "/")
 	if !ok || owner == "" || repo == "" {

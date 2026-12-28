@@ -46,7 +46,6 @@ type ProviderConfig struct {
 	APIKey          string
 	Model           string
 	MaxPayloadBytes int
-	RPM             int
 	HTTPClient      *http.Client
 }
 

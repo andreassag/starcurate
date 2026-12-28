@@ -1,33 +1,66 @@
-# GitHub Star Classification Guideline
+# Customizing Your Classification Lists
 
-This rubric defines **12 thematic lists + 1 deterministic lifecycle list (`Archived / Stale`)** (= 13 total, well within GitHub's 32-list ceiling). It was derived from an unbiased review of all **131** starred repositories on `andreassag` without consulting existing GitHub Lists.
+`starcurate` does not use a fixed set of categories. You define your own GitHub Star Lists, and the classifier assigns each repository to **1 to 3** of them (plus an optional lifecycle list for archived or inactive projects).
 
-## Thematic Lists (`ALLOWED_LISTS_JSON`)
+## Defining Your Lists
 
-| # | GitHub List Name | Inclusion Criteria | Representative Repositories |
-| --- | --- | --- | --- |
-| 1 | `Comparative & microbial genomics` | Prokaryotic genome assembly, scaffolding, dereplication, annotation, alignment, sequence search/clustering, pangenomics, phylogenomics, GWAS | `bakta`, `MMseqs2`, `diamond`, `PPanGGOLiN`, `pangraph`, `drep`, `RagTag`, `SCARAP`, `Scoary`, `trimal`, `snp-sites`, `nf-core/bacass`, `gps-pipeline` |
-| 2 | `MGEs, AMR & Natural Products` | Mobile genetic elements (plasmids, phages, ICEs, viral detection, anti-phage defense), AMR/virulence screening, biosynthetic gene clusters (BGCs) & secondary metabolites | `genomad`, `mob-suite`, `defense-finder`, `VirSorter2`, `abricate`, `rgi`, `antismash`, `BiG-SCAPE`, `bigslice`, `clinker`, `cblaster`, `nf-core/funcscan` |
-| 3 | `Metagenomics & Omics Pipelines` | Metagenomic community/metabolic modeling, contig/taxonomic binning, RNA-seq/transcriptomics, workflow engines, and bioinformatics QC reporting | `metaGEM`, `CAMISIM`, `whokaryote`, `tiara`, `nf-core/rnaseq`, `DEGify`, `MultiQC`, `nextflow`, `prefect`, `Awesome-Bioinformatics` |
-| 4 | `Bio-Libraries & Formats` | General bioinformatics SDKs, sequence/alignment file format libraries, genomic compressors, primer design, and feature plotting libraries | `htslib`, `sracha-rs`, `mbgc`, `genozip`, `biopython`, `scikit-bio`, `biotite`, `biocode`, `DnaFeaturesViewer`, `primer3` |
-| 5 | `Structural, Chem & Lab` | Structural biology & MD analysis, peptide/small-molecule modeling, generative chemistry, wet-lab robotics/automation, and scientific illustration | `SIFTS`, `QuickPCA`, `pepfunn`, `SyntheMol`, `pylabrobot`, `biocartoon` |
-| 6 | `Bioimaging, CV & Annotation` | Microscopy and bioimage pipelines, computer vision object detection/segmentation models, and image/dataset labeling interfaces | `BiaPy`, `CellProfiler`, `RT-DETR`, `make-sense`, `label-studio` |
-| 7 | `AI Agents, MCP & LLM Tooling` | Agent harnesses, skills, multi-agent workflows, MCP servers, context/token compression, local LLM inference engines, and model architectures | `graphify`, `scientific-agent-skills`, `preloop`, `harnss`, `rtk`, `headroom`, `colibri`, `exo`, `awesome-mcp-servers`, `colab-mcp`, `inkscape_mcp`, `agy-memory-engine` |
-| 8 | `ML & Data Science` | General ML/DL frameworks, high-performance tabular/dataframe engines, statistical scripting, and ML compilers | `pytorch`, `scikit-learn`, `polars`, `TargetNet`, `C-Asterisk-Alpha`, `RScripts` |
-| 9 | `Research & Knowledge Management` | Academic literature managers, Zotero plugins, local document/note search, academic CV generators, and document archiving | `zotero-better-notes`, `zotero-mcp`, `rendercv`, `paperless-ngx`, `qmd` |
-| 10 | `DevTools, Shells & Languages` | Package managers, linters, type checkers, editors, formatters, git/CI runners, app/web frameworks, and shell dotfiles | `uv`, `ruff`, `ty`, `vscode`, `prettier`, `git`, `act`, `wails`, `oh-my-bash`, `Dotfiles` |
-| 11 | `Containers & Infra` | Container runtimes, lightweight VMs, cluster orchestration, and deployment infrastructure | `kubernetes`, `lima`, `apple/container`, `UTM` |
-| 12 | `Desktop, Privacy & Misc` | Self-hosted network/ad blocking, browser extensions, multimedia processors, desktop/macOS utilities, and robotics | `pi-hole`, `uBlock`, `FFmpeg`, `CopyQ`, `awesome-mac`, `openpilot` |
+You can define your lists in either JSON (recommended) or comma-separated format. If both are set, `ALLOWED_LISTS_JSON` takes precedence.
 
-## Lifecycle List (Deterministic Dual-Tag)
+### Option 1: `ALLOWED_LISTS_JSON` (Recommended)
 
-- **`Archived / Stale`**: Applied deterministically in Go code alongside the repository's thematic list(s) whenever `isArchived == true` **or** `pushedAt` is older than `STALE_AFTER_DAYS` (default `730` days). Repositories are **never** automatically unstarred.
+Use an array of `name` and `description` objects. Descriptions are passed directly to the LLM and are the easiest way to steer how edge cases are sorted.
 
-## Multi-List Assignment Rules
+```bash
+ALLOWED_LISTS_JSON='[
+  {"name": "Developer Tools", "description": "CLIs, editors, linters, formatters, testing, and build tooling."},
+  {"name": "AI & Machine Learning", "description": "Models, inference engines, agent tooling, and ML frameworks."},
+  {"name": "Infrastructure", "description": "Containers, orchestration, deployment, networking, and self-hosting."},
+  {"name": "Libraries & Frameworks", "description": "Reusable SDKs, packages, and application frameworks."}
+]'
+```
 
-- Each repository receives **1 to 3** thematic lists (never zero, never outside `ALLOWED_LISTS`).
-- Cross-cutting tools belong in multiple lists, for example:
-  - `K-Dense-AI/scientific-agent-skills` -> `AI Agents, MCP & LLM Tooling`, `Bio-Libraries & Formats`
-  - `54yyyu/zotero-mcp` -> `AI Agents, MCP & LLM Tooling`, `Research & Knowledge Management`
-  - `BiaPyX/BiaPy` -> `Bioimaging, CV & Annotation`, `ML & Data Science`
-  - `nf-core/funcscan` -> `MGEs, AMR & Natural Products`, `Metagenomics & Omics Pipelines`
+You can also pass a plain JSON array of strings (`["Developer Tools", "AI & Machine Learning"]`) if descriptions are not needed.
+
+### Option 2: `ALLOWED_LISTS`
+
+For a quick setup with list names only, use a comma-separated list:
+
+```bash
+ALLOWED_LISTS="Developer Tools,AI & Machine Learning,Infrastructure,Libraries & Frameworks"
+```
+
+> **Limit:** GitHub allows up to **32 Star Lists** per account. Your configured lists plus the stale/archived list (if enabled) must stay within this limit.
+
+## Tips for Designing Good Lists
+
+- **Match how you actually browse your stars.** Broad, distinct themes work better than dozens of narrow buckets. A set of roughly 6–15 lists is usually easy to scan and accurate to classify.
+- **Clarify boundaries in descriptions.** If two lists overlap, briefly explain what belongs in each one so the model doesn't guess.
+- **Keep descriptions concise.** Every classification request includes your list definitions, so short, direct descriptions keep prompts fast and inexpensive.
+- **Avoid catch-all lists when possible.** Too many repos tend to gravitate toward vague names like `Tools` or `Other` unless you spell out what goes there.
+
+## Multi-List Assignment & Metadata
+
+- Each repository is assigned **1 to 3** of your configured lists—never zero, and never a list you didn't define.
+- Cross-cutting projects can live in multiple lists at once (for example, an AI coding CLI in both `AI & Machine Learning` and `Developer Tools`, or a deployment CLI in `Developer Tools` and `Infrastructure`).
+- Along with list memberships, `starcurate` saves **2–5 short tags** and a **one-sentence summary** for each repository in your state file.
+
+## Archived & Stale Repositories
+
+Lifecycle tracking is handled automatically outside of the LLM, so do **not** add the stale list to `ALLOWED_LISTS_JSON` or `ALLOWED_LISTS`.
+
+- **`STALE_LIST_NAME`** (default: `Archived / Stale`): Added alongside a repository's regular lists whenever it is archived on GitHub or has had no pushes within `STALE_AFTER_DAYS` (default: `730` days).
+- Set `STALE_LIST_NAME=` (empty) to disable this list.
+- Repositories are **never** automatically unstarred.
+
+## Updating Your Lists Later
+
+Already-classified repositories are skipped on normal runs. If you add, rename, or rewrite your lists and want existing stars updated to match:
+
+1. Update `ALLOWED_LISTS_JSON` or `ALLOWED_LISTS` in your `.env` (and in your deployed server config, if applicable).
+2. Preview the changes with the backfill CLI:
+
+   ```bash
+   ./bin/starcurate-backfill-gemini --env-file .env --submit --wait --dry-run --limit 5 --reclassify
+   ```
+
+3. Run with `--reclassify` (without `--dry-run`) to re-process your stars. Note that updating a repository replaces its existing Star List memberships with the new assignments.

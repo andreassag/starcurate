@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 
 PROVIDER ?= gemini
-IMAGE_TAG ?= starcurate:$(PROVIDER)
+IMAGE_TAG ?= rg.fr-par.scw.cloud/starcurate/starcurate:$(PROVIDER)
 BIN_DIR := bin
 
 .PHONY: help build build-server build-backfill debug fmt vet lint test test-all-providers coverage bench bench-resources docker-build docker-test-limits clean

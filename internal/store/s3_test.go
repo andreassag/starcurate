@@ -78,7 +78,7 @@ func TestS3StoreLoadSaveSigV4AndConflict(t *testing.T) {
 		t.Fatalf("expected empty state on 404")
 	}
 
-	st.ActiveJob = &ActiveJob{JobID: "batches/123", Provider: "gemini", Model: "gemini-2.5-flash"}
+	st.ActiveJobs = []ActiveJob{{JobID: "batches/123", Provider: "gemini", Model: "gemini-2.5-flash", EstimatedTokens: 420}}
 	etag1, err := s.Save(ctx, st, "")
 	if err != nil {
 		t.Fatalf("Save failed: %v", err)
@@ -91,7 +91,7 @@ func TestS3StoreLoadSaveSigV4AndConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
-	if etag2 != etag1 || loaded.ActiveJob == nil || loaded.ActiveJob.JobID != "batches/123" {
+	if etag2 != etag1 || len(loaded.ActiveJobs) != 1 || loaded.ActiveJobs[0].JobID != "batches/123" || loaded.EnqueuedTokens() != 420 {
 		t.Fatalf("unexpected loaded state: %+v etag=%q", loaded, etag2)
 	}
 
