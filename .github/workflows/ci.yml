@@ -21,7 +21,7 @@ jobs:
       matrix:
         provider: [gemini, mistral]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:
@@ -54,7 +54,7 @@ jobs:
       matrix:
         provider: [gemini, mistral]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and smoke-test scratch image under 70 mvCPU / 128 MB
         run: bash .github/scripts/check-docker-limits.sh "${{ matrix.provider }}" "starcurate:${{ matrix.provider }}"
