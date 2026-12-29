@@ -33,7 +33,7 @@ func TestLoadFromEnvValid(t *testing.T) {
 	if len(cfg.ManagedLists()) != 3 {
 		t.Fatalf("expected 3 managed lists including stale list, got %d", len(cfg.ManagedLists()))
 	}
-	if err := cfg.ValidateServerAuth(); err != nil {
+	if err = cfg.ValidateServerAuth(); err != nil {
 		t.Fatalf("expected valid server auth: %v", err)
 	}
 	if cfg.LLMConcurrentBatchRequests != DefaultLLMConcurrentBatchRequests {
@@ -96,7 +96,7 @@ func TestValidateErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected config error: %v", err)
 	}
-	if err := cfg.ValidateServerAuth(); err == nil {
+	if err = cfg.ValidateServerAuth(); err == nil {
 		t.Fatal("expected ValidateServerAuth to fail closed")
 	}
 
@@ -105,19 +105,19 @@ func TestValidateErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected config error: %v", err)
 	}
-	if err := cfg.ValidateServerAuth(); err != nil {
+	if err = cfg.ValidateServerAuth(); err != nil {
 		t.Fatalf("expected ValidateServerAuth to allow unauthenticated: %v", err)
 	}
 
 	setBaseEnv(t)
 	t.Setenv("LLM_CONCURRENT_BATCH_REQUESTS", "0")
-	if _, err := LoadFromEnv(DefaultStateBackendCLI); err == nil {
+	if _, err = LoadFromEnv(DefaultStateBackendCLI); err == nil {
 		t.Fatal("expected error for LLM_CONCURRENT_BATCH_REQUESTS=0")
 	}
 
 	setBaseEnv(t)
 	t.Setenv("LLM_BATCH_ENQUEUED_TOKENS", "-1")
-	if _, err := LoadFromEnv(DefaultStateBackendCLI); err == nil {
+	if _, err = LoadFromEnv(DefaultStateBackendCLI); err == nil {
 		t.Fatal("expected error for LLM_BATCH_ENQUEUED_TOKENS=-1")
 	}
 

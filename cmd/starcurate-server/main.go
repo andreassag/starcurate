@@ -27,7 +27,7 @@ func main() {
 		logger.Error("configuration error", "err", err)
 		os.Exit(1)
 	}
-	if err := cfg.ValidateServerAuth(); err != nil {
+	if err = cfg.ValidateServerAuth(); err != nil {
 		logger.Error("authentication configuration error", "err", err)
 		os.Exit(1)
 	}

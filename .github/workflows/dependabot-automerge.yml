@@ -36,6 +36,16 @@ jobs:
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
 
+      - uses: actions/checkout@v4
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request_target' &&
+          (env.ACT == 'true' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'))
+        with:
+          persist-credentials: false
+
       - name: Approve and enable auto-merge (minor & patch)
         if: >-
           github.event_name == 'pull_request_target' &&
@@ -46,11 +56,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: bash .github/scripts/dependabot-automerge.sh --event
-
-      - uses: actions/checkout@v4
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          persist-credentials: false
 
       - name: Approve and enable auto-merge via manual dispatch
         if: github.event_name == 'workflow_dispatch'

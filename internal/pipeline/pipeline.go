@@ -340,9 +340,9 @@ func (p *Pipeline) Collect(ctx context.Context, opts CollectOptions) (CollectSum
 				continue
 			}
 
-			parsed, err := classify.ParseAndValidate(res.JSON, p.cfg.AllowedLists)
-			if err != nil {
-				p.logger.Warn("invalid classification output", "repo", res.ID, "err", err)
+			parsed, parseErr := classify.ParseAndValidate(res.JSON, p.cfg.AllowedLists)
+			if parseErr != nil {
+				p.logger.Warn("invalid classification output", "repo", res.ID, "err", parseErr)
 				jobFailed++
 				continue
 			}
@@ -364,8 +364,8 @@ func (p *Pipeline) Collect(ctx context.Context, opts CollectOptions) (CollectSum
 					jobFailed++
 					continue
 				}
-				if err := p.gh.UpdateUserListsForItem(ctx, meta.NodeID, targetIDs); err != nil {
-					p.logger.Warn("failed updating GitHub lists", "repo", res.ID, "err", err)
+				if updateErr := p.gh.UpdateUserListsForItem(ctx, meta.NodeID, targetIDs); updateErr != nil {
+					p.logger.Warn("failed updating GitHub lists", "repo", res.ID, "err", updateErr)
 					jobFailed++
 					continue
 				}

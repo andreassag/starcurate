@@ -95,7 +95,7 @@ func TestS3StoreLoadSaveSigV4AndConflict(t *testing.T) {
 		t.Fatalf("unexpected loaded state: %+v etag=%q", loaded, etag2)
 	}
 
-	if _, err := s.Save(ctx, loaded, `"wrong-etag"`); !errors.Is(err, ErrConflict) {
+	if _, err = s.Save(ctx, loaded, `"wrong-etag"`); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected ErrConflict, got %v", err)
 	}
 

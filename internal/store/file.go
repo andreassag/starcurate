@@ -57,7 +57,7 @@ func (f *FileStore) Save(_ context.Context, state *State, expectedETag string) (
 	data = append(data, '\n')
 
 	dir := filepath.Dir(f.path)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	if err = os.MkdirAll(dir, 0o750); err != nil {
 		return "", fmt.Errorf("create state dir: %w", err)
 	}
 

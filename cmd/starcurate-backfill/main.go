@@ -60,9 +60,9 @@ func main() {
 
 	ctx := context.Background()
 	if *inspectState {
-		state, etag, err := st.Load(ctx)
-		if err != nil {
-			fatal(err)
+		state, etag, loadErr := st.Load(ctx)
+		if loadErr != nil {
+			fatal(loadErr)
 		}
 		staleCount := 0
 		for _, r := range state.Repos {
